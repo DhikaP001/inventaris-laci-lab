@@ -1,0 +1,1703 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistem Inventaris Meja Praktik (Laci 1–12)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- QRCode.js Library untuk generate QR Code Laci -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    /* Custom scrollbar untuk tabel */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    /* Canvas Signature Pad */
+    #signatureCanvas {
+      touch-action: none;
+      cursor: crosshair;
+    }
+    /* Print styling khusus label QR */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #printQrArea, #printQrArea * {
+        visibility: visible;
+      }
+      #printQrArea {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: white;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container (Pengganti alert) -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="bg-slate-900 text-white shadow-lg sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between py-3 gap-3">
+        <!-- Brand / Logo -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="bg-indigo-600 p-2 rounded-xl shadow-inner">
+              <i data-lucide="cpu" class="w-6 h-6 text-white"></i>
+            </div>
+            <div>
+              <h1 class="font-bold text-lg tracking-tight leading-none">LabTrack <span class="text-indigo-400">Inventaris</span></h1>
+              <p class="text-xs text-slate-400 mt-1">Sistem Manajemen Laci Meja Praktik (1–12)</p>
+            </div>
+          </div>
+          <!-- Connection Status Badge (Mobile) -->
+          <div id="syncStatusBadgeMobile" class="md:hidden flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700">
+            <span id="syncDotMobile" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+            <span id="syncTextMobile" class="text-slate-300">Lokal Browser</span>
+          </div>
+        </div>
+
+        <!-- Navigation Role Switcher -->
+        <nav class="flex items-center gap-1.5 bg-slate-800/80 p-1 rounded-xl overflow-x-auto">
+          <button onclick="switchMainView('student')" id="nav-student" class="nav-btn flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap bg-indigo-600 text-white shadow">
+            <i data-lucide="clipboard-check" class="w-4 h-4"></i>
+            <span>Mode Mahasiswa (Person)</span>
+          </button>
+          <button onclick="switchMainView('admin')" id="nav-admin" class="nav-btn flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap text-slate-300 hover:text-white hover:bg-slate-700">
+            <i data-lucide="shield-check" class="w-4 h-4"></i>
+            <span>Portal Dosen (Admin)</span>
+          </button>
+          <div id="syncStatusBadgeDesktop" class="hidden md:flex items-center gap-1.5 text-xs px-3 py-1.5 ml-2 rounded-lg bg-slate-950/60 border border-slate-700/80">
+            <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <span id="syncText" class="text-slate-300">Lokal Browser (localStorage)</span>
+          </div>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT AREA -->
+  <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 1: MODE MAHASISWA / PERSON (PENGECEKAN INVENTARIS LACI)          -->
+    <!-- ===================================================================== -->
+    <section id="view-student" class="space-y-6">
+
+      <!-- Konten Utama Form Mahasiswa (Responsif & Mobile-First untuk HP maupun Laptop) -->
+      <div id="studentMobileContent" class="max-w-3xl mx-auto space-y-5 pb-20 sm:pb-8">
+
+        <!-- Banner Info Scan QR & Pemilih Laci -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6">
+          <div class="flex flex-col gap-3 border-b border-slate-100 pb-4">
+            <div>
+              <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 mb-2">
+                <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+                <span>Mode Mobile HP — Person Pengecekan</span>
+              </div>
+              <h2 class="text-lg sm:text-xl font-bold text-slate-900">Form Pengecekan Komponen Laci</h2>
+              <p class="text-xs text-slate-500 mt-1">Pilih nomor laci meja praktik (1–12), cek kesesuaian jumlah & kondisi dengan acuan Dosen, lalu validasi dengan TTD / Foto.</p>
+            </div>
+          </div>
+
+          <!-- Grid Pemilih Laci 1 - 12 (Touch Friendly untuk HP) -->
+          <div class="mt-4">
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">Pilih Nomor Laci Meja Praktik:</label>
+            <div id="studentDrawerGrid" class="grid grid-cols-4 sm:grid-cols-6 gap-2">
+              <!-- Tombol Laci 1-12 dirender via JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Form Pengecekan Laci Terpilih -->
+        <form id="inspectionForm" onsubmit="submitStudentInspection(event)" class="space-y-6">
+
+          <!-- Card 1: Identitas Tim Mahasiswa (Person bisa lebih dari 1) & Tanggal -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+                <span class="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center text-sm font-extrabold">1</span>
+                Identitas Person (Mahasiswa) & Waktu Pengecekan
+              </h3>
+              <span id="selectedDrawerBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-indigo-600 text-white shadow-sm">
+                Laci #1
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">Tanggal Pengecekan *</label>
+                <input type="date" id="inspectDate" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none bg-slate-50">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">Shift / Kelas Praktikum</label>
+                <input type="text" id="inspectClass" placeholder="Contoh: Mekatronika A / Pagi" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">Dosen Pengampu (Acuan)</label>
+                <input type="text" value="Dosen Pengampu Lab (Master Data)" readonly class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-100 text-slate-500 cursor-not-allowed">
+              </div>
+            </div>
+
+            <!-- Daftar Person (Mahasiswa - Bisa > 1 orang) -->
+            <div class="bg-slate-50 rounded-xl p-4 border border-slate-200/80">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                <div>
+                  <label class="text-sm font-bold text-slate-800">Daftar Mahasiswa / Person yang Memeriksa *</label>
+                  <p class="text-xs text-slate-500">Bisa menambahkan lebih dari 1 mahasiswa jika pengecekan dilakukan berkelompok.</p>
+                </div>
+                <button type="button" onclick="addPersonRow()" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-semibold text-xs border border-indigo-200 transition">
+                  <i data-lucide="user-plus" class="w-4 h-4"></i>
+                  <span>+ Tambah Person</span>
+                </button>
+              </div>
+
+              <div id="personListContainer" class="space-y-2.5">
+                <!-- Baris Person dirender via JS -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 2: Tabel Pengecekan Komponen (Acuan Dosen Locked vs Input Person) -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="p-5 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+                  <span class="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center text-sm font-extrabold">2</span>
+                  Daftar Komponen di <span id="tableDrawerTitle" class="text-indigo-600">Laci #1</span>
+                </h3>
+                <p class="text-xs text-slate-500 mt-1 flex items-center gap-1">
+                  <i data-lucide="lock" class="w-3.5 h-3.5 text-amber-600"></i>
+                  <span>Nama komponen, tipe, dan jumlah acuan dikunci oleh Dosen. Mahasiswa hanya mengisi jumlah aktual & kondisi.</span>
+                </p>
+              </div>
+              <button type="button" onclick="autoFillAllOke()" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold border border-emerald-200 transition">
+                <i data-lucide="check-check" class="w-4 h-4"></i>
+                <span>Set Semua Sesuai & Oke</span>
+              </button>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase text-slate-500 tracking-wider">
+                    <th class="py-3 px-3 w-8">No</th>
+                    <th class="py-3 px-3 min-w-[180px]">Komponen & Acuan Dosen</th>
+                    <th class="py-3 px-3 text-center w-20">Acuan</th>
+                    <th class="py-3 px-3 text-center w-24">Aktual *</th>
+                    <th class="py-3 px-3 min-w-[165px]">Kondisi Saat Ini *</th>
+                    <th class="py-3 px-3 min-w-[140px]">Catatan</th>
+                  </tr>
+                </thead>
+                <tbody id="studentComponentTableBody" class="divide-y divide-slate-100 text-sm">
+                  <!-- Diisi dinamis via JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Card 3: Validasi Akhir (Tanda Tangan Digital & Foto Bukti Laci) -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6">
+            <h3 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2 mb-1">
+              <span class="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center text-sm font-extrabold">3</span>
+              Validasi Penyelesaian Inventaris
+            </h3>
+            <p class="text-xs text-slate-500 mb-5">Wajib memberikan Tanda Tangan Digital dan/atau mengunggah Foto Kondisi Laci sebagai bukti sah serah terima pengecekan.</p>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+              <!-- Kolom Kiri: Signature Pad (TTD Digital) -->
+              <div class="flex flex-col">
+                <div class="flex items-center justify-between mb-2">
+                  <label class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                    <i data-lucide="pen-tool" class="w-4 h-4 text-indigo-600"></i>
+                    <span>Tanda Tangan Digital Perwakilan Person *</span>
+                  </label>
+                  <button type="button" onclick="clearSignature()" class="text-xs font-semibold text-rose-600 hover:text-rose-700 flex items-center gap-1 bg-rose-50 px-2.5 py-1 rounded-lg">
+                    <i data-lucide="eraser" class="w-3.5 h-3.5"></i>
+                    <span>Hapus TTD</span>
+                  </button>
+                </div>
+                <div class="relative border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 overflow-hidden h-48">
+                  <canvas id="signatureCanvas" class="w-full h-full block"></canvas>
+                  <div id="signaturePlaceholder" class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-slate-400">
+                    <i data-lucide="signature" class="w-8 h-8 mb-1 opacity-50"></i>
+                    <span class="text-xs">Goreskan tanda tangan di area ini (Layar Sentuh / Mouse)</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Kolom Kanan: Upload / Ambil Foto Kondisi Laci -->
+              <div class="flex flex-col">
+                <div class="flex items-center justify-between mb-2">
+                  <label class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                    <i data-lucide="camera" class="w-4 h-4 text-indigo-600"></i>
+                    <span>Foto Bukti Kondisi Laci (Opsional / Disarankan)</span>
+                  </label>
+                  <button type="button" id="removePhotoBtn" onclick="removePhoto()" class="hidden text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50 px-2.5 py-1 rounded-lg">
+                    Hapus Foto
+                  </button>
+                </div>
+
+                <label for="photoInput" class="border-2 border-dashed border-slate-300 hover:border-indigo-400 rounded-xl bg-slate-50 h-48 flex flex-col items-center justify-center cursor-pointer transition overflow-hidden relative group">
+                  <div id="photoUploadPrompt" class="text-center p-4">
+                    <div class="w-10 h-10 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center mx-auto mb-2 group-hover:scale-110 transition">
+                      <i data-lucide="image-plus" class="w-5 h-5"></i>
+                    </div>
+                    <p class="text-xs font-semibold text-slate-700">Klik untuk Ambil Foto Kamera / Pilih Gambar</p>
+                    <p class="text-[11px] text-slate-400 mt-1">Format JPG, PNG (Otomatis dikompres untuk database)</p>
+                  </div>
+                  <img id="photoPreview" src="" alt="Preview Foto Laci" class="hidden w-full h-full object-cover">
+                </label>
+                <input type="file" id="photoInput" accept="image/*" capture="environment" onchange="handlePhotoUpload(event)" class="hidden">
+              </div>
+
+            </div>
+
+            <!-- Tombol Submit Validasi -->
+            <div class="mt-6 pt-5 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div class="flex items-center gap-2 text-xs text-slate-500">
+                <i data-lucide="info" class="w-4 h-4 text-indigo-500 shrink-0"></i>
+                <span id="storageInfoText">Saat ini tersimpan di browser perangkat (localStorage). Hubungkan URL Apps Script di Portal Dosen untuk ke Google Sheets.</span>
+              </div>
+              <button type="submit" id="submitInspectionBtn" class="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-lg shadow-indigo-600/25 flex items-center justify-center gap-2 transition">
+                <i data-lucide="send" class="w-4 h-4"></i>
+                <span>Kirim & Validasi Inventaris Laci</span>
+              </button>
+            </div>
+          </div>
+
+        </form>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 2: PORTAL DOSEN / ADMIN                                          -->
+    <!-- ===================================================================== -->
+    <section id="view-admin" class="hidden space-y-6">
+
+      <!-- Screen Login PIN Dosen (Jika belum login) -->
+      <div id="adminLoginGate" class="max-w-md mx-auto bg-white rounded-2xl shadow-md border border-slate-200 p-6 sm:p-8 my-8">
+        <div class="w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center mx-auto mb-4">
+          <i data-lucide="shield-alert" class="w-6 h-6"></i>
+        </div>
+        <h2 class="text-xl font-bold text-center text-slate-900">Otorisasi Dosen / Admin Lab</h2>
+        <p class="text-xs text-center text-slate-500 mt-1.5">Hanya Dosen yang memiliki hak akses untuk mengubah Master Komponen tiap laci dan melihat rekap validasi.</p>
+
+        <form onsubmit="verifyAdminPin(event)" class="mt-6 space-y-4">
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">Masukkan PIN Dosen</label>
+            <input type="password" id="adminPinInput" maxlength="6" placeholder="••••" required class="w-full text-center tracking-[0.5em] text-xl font-bold px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none">
+            <p class="text-[11px] text-center text-slate-400 mt-2">PIN Demo Default: <span class="font-mono font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded">1234</span></p>
+          </div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition shadow">
+            Masuk Portal Dosen
+          </button>
+        </form>
+      </div>
+
+      <!-- Konten Dashboard Dosen (Setelah Login Berhasil) -->
+      <div id="adminDashboardContent" class="hidden space-y-6">
+
+        <!-- Header & Sub-Tabs Admin -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="switchAdminTab('monitoring')" id="tab-monitoring" class="admin-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 text-white shadow-sm flex items-center gap-2">
+              <i data-lucide="activity" class="w-4 h-4"></i>
+              <span>Rekap & Monitoring</span>
+            </button>
+            <button onclick="switchAdminTab('master')" id="tab-master" class="admin-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 flex items-center gap-2">
+              <i data-lucide="boxes" class="w-4 h-4"></i>
+              <span>Kelola Master Laci (1–12)</span>
+            </button>
+            <button onclick="switchAdminTab('qrcode')" id="tab-qrcode" class="admin-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 flex items-center gap-2">
+              <i data-lucide="qr-code" class="w-4 h-4"></i>
+              <span>Cetak Barcode / QR Laci</span>
+            </button>
+            <button onclick="switchAdminTab('sheets')" id="tab-sheets" class="admin-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 flex items-center gap-2">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+              <span>Integrasi Google Spreadsheet</span>
+            </button>
+          </div>
+
+          <button onclick="logoutAdmin()" class="self-start lg:self-auto px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 flex items-center gap-1.5">
+            <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+            <span>Kunci Admin</span>
+          </button>
+        </div>
+
+        <!-- ADMIN SUB-TAB 1: MONITORING & REKAP HASIL PENGECEKAN -->
+        <div id="admin-panel-monitoring" class="space-y-6">
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+              <p class="text-xs font-semibold text-slate-500">Total Laci Praktik</p>
+              <p class="text-2xl font-extrabold text-slate-900 mt-1">12 <span class="text-xs font-normal text-slate-400">Laci</span></p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+              <p class="text-xs font-semibold text-slate-500">Laci Sudah Dicek</p>
+              <p id="statCheckedDrawers" class="text-2xl font-extrabold text-emerald-600 mt-1">0 / 12</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+              <p class="text-xs font-semibold text-slate-500">Total Laporan Masuk</p>
+              <p id="statTotalReports" class="text-2xl font-extrabold text-indigo-600 mt-1">0</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+              <p class="text-xs font-semibold text-slate-500">Temuan Rusak / Hilang</p>
+              <p id="statIssueCount" class="text-2xl font-extrabold text-rose-600 mt-1">0 <span class="text-xs font-normal text-slate-400">Item</span></p>
+            </div>
+          </div>
+
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+              <h3 class="font-bold text-slate-900 text-sm">Status Pengecekan Real-Time per Laci</h3>
+              <div class="flex items-center gap-4 text-xs">
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Sudah Dicek & Oke</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Ada Temuan Rusak/Kurang</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-slate-300"></span> Belum Dicek</span>
+              </div>
+            </div>
+            <div id="adminDrawerStatusGrid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+              <!-- Diisi via JS -->
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-slate-900">Log Riwayat Pengecekan & Bukti Validasi Mahasiswa</h3>
+                <p class="text-xs text-slate-500">Klik tombol "Lihat Detail & TTD" untuk memeriksa tanda tangan digital dan foto bukti dari person.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <select id="filterLogDrawer" onchange="renderMonitoringLogs()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-slate-50">
+                  <option value="all">Semua Laci (1–12)</option>
+                  <option value="1">Laci #1</option>
+                  <option value="2">Laci #2</option>
+                  <option value="3">Laci #3</option>
+                  <option value="4">Laci #4</option>
+                  <option value="5">Laci #5</option>
+                  <option value="6">Laci #6</option>
+                  <option value="7">Laci #7</option>
+                  <option value="8">Laci #8</option>
+                  <option value="9">Laci #9</option>
+                  <option value="10">Laci #10</option>
+                  <option value="11">Laci #11</option>
+                  <option value="12">Laci #12</option>
+                </select>
+                <button onclick="exportLogsToCSV()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
+                  <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                  <span>Export CSV / Excel</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase text-slate-500">
+                    <th class="py-3 px-4">Waktu / Tanggal</th>
+                    <th class="py-3 px-4">Laci</th>
+                    <th class="py-3 px-4">Tim Mahasiswa (Person)</th>
+                    <th class="py-3 px-4">Ringkasan Hasil</th>
+                    <th class="py-3 px-4 text-center">Validasi</th>
+                    <th class="py-3 px-4 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="monitoringLogsBody" class="divide-y divide-slate-100 text-sm">
+                  <!-- Diisi via JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ADMIN SUB-TAB 2: KELOLA MASTER DATA KOMPONEN TIAP LACI (1-12) -->
+        <div id="admin-panel-master" class="hidden space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-5">
+              <div>
+                <h3 class="text-lg font-bold text-slate-900">Pengaturan Master Komponen Acuan Dosen</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Data yang Anda atur di sini akan menjadi acuan wajib saat mahasiswa melakukan pengecekan.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <label class="text-xs font-bold text-slate-600">Pilih Laci:</label>
+                <select id="adminMasterDrawerSelect" onchange="renderAdminMasterTable()" class="px-4 py-2 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-800 font-bold text-sm outline-none">
+                  <!-- Diisi JS 1-12 -->
+                </select>
+                <button onclick="exportMasterToCSV()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5">
+                  <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                  <span>Export Master CSV</span>
+                </button>
+              </div>
+            </div>
+
+            <form onsubmit="addMasterComponent(event)" class="mt-5 bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+                <div class="lg:col-span-4">
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Komponen *</label>
+                  <input type="text" id="newCompName" required placeholder="Misal: Sensor Proximity Induktif" class="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+                <div class="lg:col-span-3">
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Tipe / Spesifikasi *</label>
+                  <input type="text" id="newCompType" required placeholder="Misal: NPN 3-Wire 24VDC" class="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+                <div class="lg:col-span-2">
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Jumlah Acuan *</label>
+                  <input type="number" id="newCompQty" min="1" value="1" required class="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+                <div class="lg:col-span-3">
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Kondisi Awal Acuan *</label>
+                  <select id="newCompCond" onchange="toggleCustomMasterCond()" class="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm bg-white font-medium focus:ring-2 focus:ring-indigo-500 outline-none">
+                    <option value="Oke">Oke</option>
+                    <option value="Rusak Ringan">Rusak Ringan</option>
+                    <option value="Rusak Berat">Rusak Berat</option>
+                    <option value="Perlu Kalibrasi">Perlu Kalibrasi</option>
+                    <option value="Lainnya">Lainnya (Isi Manual...)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="customMasterCondRow" class="hidden pt-2 border-t border-slate-200/80">
+                <label for="newCompCustomCond" class="block text-xs font-bold text-indigo-700 mb-1">
+                  Keterangan Kondisi Awal Manual *
+                </label>
+                <input type="text" id="newCompCustomCond" placeholder="Tuliskan kondisi spesifik komponen (misal: Kabel terkelupas, Pin bengkok, Baterai lemah)..." class="w-full px-3.5 py-2.5 rounded-lg border border-indigo-300 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+              </div>
+
+              <div class="flex justify-end pt-1">
+                <button type="submit" class="w-full sm:w-auto px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm flex items-center justify-center gap-1.5 shadow-sm transition">
+                  <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                  <span>Simpan Komponen ke Laci</span>
+                </button>
+              </div>
+            </form>
+
+            <div class="mt-5 overflow-x-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-100 text-xs font-bold uppercase text-slate-600">
+                    <th class="py-3 px-4 w-12">No</th>
+                    <th class="py-3 px-4">Nama Komponen</th>
+                    <th class="py-3 px-4">Tipe / Spesifikasi</th>
+                    <th class="py-3 px-4 text-center">Jumlah Acuan</th>
+                    <th class="py-3 px-4">Kondisi Awal</th>
+                    <th class="py-3 px-4 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="adminMasterTableBody" class="divide-y divide-slate-200 text-sm">
+                  <!-- Diisi via JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ADMIN SUB-TAB 3: GENERATOR QR CODE / BARCODE TIAP LACI (1-12) -->
+        <div id="admin-panel-qrcode" class="hidden space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4 mb-6">
+              <div>
+                <h3 class="text-lg font-bold text-slate-900">Label QR Code / Barcode Meja Praktik (Laci 1–12)</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Cetak dan tempelkan stiker QR Code ini di masing-masing laci meja praktik. Saat di-scan HP mahasiswa, aplikasi otomatis membuka Laci terkait.</p>
+              </div>
+              <button onclick="window.print()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-2 shadow-sm self-start sm:self-auto">
+                <i data-lucide="printer" class="w-4 h-4"></i>
+                <span>Cetak Semua Label QR</span>
+              </button>
+            </div>
+
+            <div id="printQrArea" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+              <!-- Diisi via QRCode.js -->
+            </div>
+          </div>
+        </div>
+
+        <!-- ADMIN SUB-TAB 4: INTEGRASI GOOGLE SPREADSHEET (CODE.GS & SETUP) -->
+        <div id="admin-panel-sheets" class="hidden space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-6">
+
+            <div class="border-b border-slate-100 pb-4">
+              <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 mb-2">
+                <i data-lucide="database" class="w-3.5 h-3.5"></i>
+                <span>Koneksi Real-Time Google Sheets</span>
+              </div>
+              <h3 class="text-lg font-bold text-slate-900">Hubungkan Aplikasi dengan Google Spreadsheet Anda</h3>
+              <p class="text-xs text-slate-500 mt-1">Secara default, aplikasi menyimpan data di memori browser agar langsung bisa diuji coba. Masukkan URL Web App Google Apps Script di bawah ini agar seluruh Master Komponen & Hasil Pengecekan Mahasiswa tersimpan otomatis ke Google Spreadsheet.</p>
+            </div>
+
+            <div class="bg-slate-50 p-4 sm:p-5 rounded-xl border border-slate-200 space-y-3">
+              <label class="block text-xs font-bold uppercase tracking-wider text-slate-700">URL Web App Google Apps Script (Exec URL)</label>
+              <div class="flex flex-col sm:flex-row gap-2.5">
+                <input type="url" id="googleScriptUrlInput" placeholder="https://script.google.com/macros/s/AKfycbx.../exec" class="flex-grow px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
+                <button onclick="saveGoogleScriptUrl()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shrink-0 transition">
+                  Simpan & Hubungkan
+                </button>
+                <button onclick="syncFromGoogleSheet()" class="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-semibold text-sm shrink-0 flex items-center justify-center gap-1.5">
+                  <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                  <span>Tarik Data</span>
+                </button>
+              </div>
+              <p class="text-[11px] text-slate-500">Kosongkan URL jika ingin kembali menggunakan mode simulasi lokal browser.</p>
+            </div>
+
+            <div class="p-4 rounded-xl border border-indigo-200 bg-indigo-50/50 space-y-2">
+              <h4 class="font-bold text-sm text-indigo-950 flex items-center gap-1.5">
+                <i data-lucide="globe" class="w-4 h-4 text-indigo-600"></i>
+                <span>Agar Bisa Diakses Real oleh HP Mahasiswa & Laptop Dosen:</span>
+              </h4>
+              <p class="text-xs text-slate-700 leading-relaxed">
+                Karena QR Code tiap laci mengarah ke alamat web (<code class="bg-white px-1.5 py-0.5 rounded border border-indigo-200">?laci=1</code> s/d <code class="bg-white px-1.5 py-0.5 rounded border border-indigo-200">?laci=12</code>), simpan file ini sebagai <code class="bg-white px-1.5 py-0.5 rounded border border-indigo-200">index.html</code> lalu upload gratis ke <strong>GitHub Pages</strong>, <strong>Netlify Drop</strong>, atau <strong>Vercel</strong>. Setelah mendapat link <code class="bg-white px-1.5 py-0.5 rounded border border-indigo-200">https://...</code>, cetak QR Code-nya agar HP mahasiswa bisa langsung membukanya saat scan di laci.
+              </p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="p-4 rounded-xl border border-slate-200 bg-white">
+                <h4 class="font-bold text-sm text-slate-900 mb-2">Cara Membuat Google Spreadsheet Otomatis:</h4>
+                <ol class="text-xs text-slate-600 space-y-2 list-decimal list-inside">
+                  <li>Buka <strong>sheets.google.com</strong> dan buat Spreadsheet baru bernama <code class="bg-slate-100 px-1 py-0.5 rounded">Inventaris_Lab_Praktik</code>.</li>
+                  <li>Klik menu <strong>Ekstensi (Extensions) &rarr; Apps Script</strong>.</li>
+                  <li>Hapus semua kode yang ada, lalu <strong>Salin & Tempel</strong> kode di sebelah kanan.</li>
+                  <li>Klik <strong>Terapkan (Deploy) &rarr; Deployment Baru</strong>, pilih jenis <strong>Aplikasi Web (Web App)</strong>, set akses ke <strong>Siapa saja (Anyone)</strong>, lalu salin URL Web App ke kolom di atas.</li>
+                </ol>
+              </div>
+
+              <div class="p-4 rounded-xl border border-slate-200 bg-slate-900 text-slate-100 flex flex-col">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-xs font-mono font-bold text-emerald-400">Code.gs (Google Apps Script)</span>
+                  <button onclick="copyAppsScriptCode()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white flex items-center gap-1 border border-slate-700">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                    <span>Salin Kode</span>
+                  </button>
+                </div>
+                <pre id="appsScriptCodeBlock" class="text-[11px] font-mono text-slate-300 overflow-x-auto max-h-56 p-2 bg-slate-950 rounded-lg leading-relaxed">function doGet(e) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const masterSheet = getOrCreateSheet(ss, 'Master_Inventaris', ['ID', 'Laci', 'Nama_Komponen', 'Tipe', 'Jumlah_Acuan', 'Kondisi_Awal']);
+  const logSheet = getOrCreateSheet(ss, 'Log_Pengecekan', ['ID_Log', 'Timestamp', 'Tanggal_Cek', 'Laci', 'Kelas', 'Daftar_Person', 'Detail_Komponen_JSON', 'Status_Ringkas', 'TTD_Base64']);
+
+  const masterData = masterSheet.getDataRange().getValues();
+  const logsData = logSheet.getDataRange().getValues();
+
+  return ContentService.createTextOutput(JSON.stringify({
+    status: 'success',
+    master: masterData.slice(1),
+    logs: logsData.slice(1)
+  })).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const payload = JSON.parse(e.postData.contents);
+
+  if (payload.action === 'submit_inspection') {
+    const logSheet = getOrCreateSheet(ss, 'Log_Pengecekan', ['ID_Log', 'Timestamp', 'Tanggal_Cek', 'Laci', 'Kelas', 'Daftar_Person', 'Detail_Komponen_JSON', 'Status_Ringkas', 'TTD_Base64']);
+    const d = payload.data;
+    logSheet.appendRow([
+      d.id, new Date().toISOString(), d.date, d.drawer, d.className,
+      d.persons.map(p => p.name + ' (' + p.nim + ')').join(', '),
+      JSON.stringify(d.items), d.summaryStatus, d.signature ? 'Ada TTD' : 'Tanpa TTD'
+    ]);
+  } else if (payload.action === 'sync_master') {
+    const masterSheet = getOrCreateSheet(ss, 'Master_Inventaris', ['ID', 'Laci', 'Nama_Komponen', 'Tipe', 'Jumlah_Acuan', 'Kondisi_Awal']);
+    masterSheet.clear();
+    masterSheet.appendRow(['ID', 'Laci', 'Nama_Komponen', 'Tipe', 'Jumlah_Acuan', 'Kondisi_Awal']);
+    payload.rows.forEach(r => masterSheet.appendRow(r));
+  }
+
+  return ContentService.createTextOutput(JSON.stringify({ status: 'ok' }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function getOrCreateSheet(ss, name, headers) {
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    sheet.appendRow(headers);
+  }
+  return sheet;
+}</pre>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL DETAIL BUKTI PENGECEKAN (TTD & FOTO) UNTUK DOSEN -->
+  <div id="detailModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200">
+      <div class="p-5 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
+        <div>
+          <h3 id="modalTitle" class="font-bold text-lg text-slate-900">Detail Pengecekan Laci</h3>
+          <p id="modalSubtitle" class="text-xs text-slate-500">ID Log & Waktu Pengecekan</p>
+        </div>
+        <button onclick="closeDetailModal()" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="modalBody" class="p-5 space-y-5 text-sm">
+        <!-- Diisi via JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-slate-200 py-4 mt-8 no-print">
+    <div class="max-w-7xl mx-auto px-4 text-center text-xs text-slate-500">
+      Sistem Inventaris Laboratorium Meja Praktik (Laci 1–12) &bull; Terintegrasi QR Code & Google Spreadsheet
+    </div>
+  </footer>
+
+  <!-- Bottom Sticky Navigation Khusus HP (Mobile) -->
+  <div class="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-900 border-t border-slate-800 px-3 py-2 flex items-center justify-around gap-2 no-print">
+    <button type="button" onclick="switchMainView('student')" id="mobile-nav-student" class="flex-1 py-2 px-3 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+      <i data-lucide="clipboard-check" class="w-4 h-4"></i>
+      <span>Cek Laci (HP)</span>
+    </button>
+    <button type="button" onclick="switchMainView('admin')" id="mobile-nav-admin" class="flex-1 py-2 px-3 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold flex items-center justify-center gap-1.5">
+      <i data-lucide="shield-check" class="w-4 h-4"></i>
+      <span>Portal Dosen</span>
+    </button>
+  </div>
+
+  <!-- JAVASCRIPT LOGIC -->
+  <script>
+    // =========================================================================
+    // 1. INISIALISASI STATE GLOBAL
+    // =========================================================================
+    const ADMIN_PIN = "1234";
+    let isAdminLoggedIn = false;
+    let currentStudentDrawer = 1;
+   const DEFAULT_GSHEET_URL = 'https://script.google.com/macros/s/URL_WEB_APP_ANDA/exec';
+let googleScriptUrl = localStorage.getItem('lab_gsheet_url') || DEFAULT_GSHEET_URL;
+if (!localStorage.getItem('lab_gsheet_url') && DEFAULT_GSHEET_URL) {
+  localStorage.setItem('lab_gsheet_url', DEFAULT_GSHEET_URL);
+}
+
+    // =========================================================================
+    // 2. DATA DEFAULT MASTER KOMPONEN (ACUAN AWAL DOSEN LACI 1 - 12)
+    // =========================================================================
+    const defaultMasterComponents = [
+      { id: 'c-101', drawer: 1, name: 'Arduino Uno R3 DIP', type: 'ATmega328P + Kabel USB', qty: 2, condition: 'Oke' },
+      { id: 'c-102', drawer: 1, name: 'Project Board / Breadboard', type: '830 Titik (MB-102)', qty: 2, condition: 'Oke' },
+      { id: 'c-103', drawer: 1, name: 'Kabel Jumper Male-Male', type: '20cm (Set 40 pcs)', qty: 1, condition: 'Oke' },
+      { id: 'c-201', drawer: 2, name: 'Multimeter Digital', type: 'DT-830B + Probe', qty: 1, condition: 'Oke' },
+      { id: 'c-202', drawer: 2, name: 'Sensor Ultrasonik', type: 'HC-SR04 (4 Pin)', qty: 2, condition: 'Oke' },
+      { id: 'c-301', drawer: 3, name: 'Motor Servo Micro', type: 'SG90 9g (180 Derajat)', qty: 3, condition: 'Oke' },
+      { id: 'c-302', drawer: 3, name: 'Driver Motor L298N', type: 'Dual H-Bridge Module', qty: 1, condition: 'Oke' },
+      { id: 'c-401', drawer: 4, name: 'ESP32 DevKit V1', type: 'WiFi + Bluetooth 30 Pin', qty: 2, condition: 'Oke' },
+      { id: 'c-501', drawer: 5, name: 'Sensor Suhu & Kelembaban', type: 'DHT22 / AM2302 Module', qty: 2, condition: 'Oke' },
+      { id: 'c-601', drawer: 6, name: 'Relay Module 4 Channel', type: '5V Optocoupler High/Low', qty: 1, condition: 'Oke' },
+      { id: 'c-701', drawer: 7, name: 'LCD Display 16x2 + I2C', type: 'Blue Backlight PCF8574', qty: 2, condition: 'Oke' },
+      { id: 'c-801', drawer: 8, name: 'Power Supply Adaptor', type: '12V 2A DC Jack 5.5mm', qty: 2, condition: 'Oke' },
+      { id: 'c-901', drawer: 9, name: 'Resistor Pack Assorted', type: '220Ω, 1kΩ, 10kΩ (1/4W)', qty: 1, condition: 'Oke' },
+      { id: 'c-1001', drawer: 10, name: 'Sensor Proximity Induktif', type: 'LJ12A3-4-Z/BX NPN', qty: 2, condition: 'Oke' },
+      { id: 'c-1101', drawer: 11, name: 'PLC Trainer Mini', type: '24VDC Input/Output', qty: 1, condition: 'Oke' },
+      { id: 'c-1201', drawer: 12, name: 'Solder Station & Timah', type: '60W Adjustable + Stand', qty: 1, condition: 'Oke' }
+    ];
+
+    let masterComponents = JSON.parse(localStorage.getItem('lab_master_components')) || defaultMasterComponents;
+    let inspectionLogs = JSON.parse(localStorage.getItem('lab_inspection_logs')) || [];
+
+    function saveMasterToStorage() {
+      localStorage.setItem('lab_master_components', JSON.stringify(masterComponents));
+      if (googleScriptUrl) {
+        const rows = masterComponents.map(c => [c.id, c.drawer, c.name, c.type, c.qty, c.condition]);
+        fetch(googleScriptUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'sync_master', rows })
+        }).catch(() => {});
+      }
+    }
+
+    // =========================================================================
+    // 3. NOTIFIKASI TOAST (PENGGANTI ALERT)
+    // =========================================================================
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-slate-900 text-white border-emerald-500',
+        error: 'bg-rose-600 text-white border-rose-300',
+        info: 'bg-indigo-600 text-white border-indigo-300'
+      };
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-xl border-l-4 text-xs font-semibold transition-all duration-300 ${colors[type] || colors.success}`;
+      toast.innerHTML = `<span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3500);
+    }
+
+    // =========================================================================
+    // 4. SIGNATURE PAD (TANDA TANGAN DIGITAL) & UPLOAD FOTO BUKTI
+    // =========================================================================
+    const canvas = document.getElementById('signatureCanvas');
+    const ctx = canvas.getContext('2d');
+    let isDrawing = false;
+    let hasSignature = false;
+    let currentPhotoBase64 = '';
+
+    function initSignaturePad() {
+      if (!canvas) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      const tempImg = hasSignature ? canvas.toDataURL() : null;
+      canvas.width = rect.width;
+      canvas.height = rect.height;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      if (tempImg) {
+        const img = new Image();
+        img.onload = () => ctx.drawImage(img, 0, 0);
+        img.src = tempImg;
+      }
+    }
+
+    function getPointerPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return {
+        x: clientX - rect.left,
+        y: clientY - rect.top
+      };
+    }
+
+    function startDrawing(e) {
+      isDrawing = true;
+      hasSignature = true;
+      document.getElementById('signaturePlaceholder').classList.add('hidden');
+      const pos = getPointerPos(e);
+      ctx.beginPath();
+      ctx.moveTo(pos.x, pos.y);
+    }
+
+    function draw(e) {
+      if (!isDrawing) return;
+      if (e.cancelable) e.preventDefault();
+      const pos = getPointerPos(e);
+      ctx.lineTo(pos.x, pos.y);
+      ctx.stroke();
+    }
+
+    function stopDrawing() {
+      isDrawing = false;
+    }
+
+    canvas.addEventListener('mousedown', startDrawing);
+    canvas.addEventListener('mousemove', draw);
+    canvas.addEventListener('mouseup', stopDrawing);
+    canvas.addEventListener('mouseleave', stopDrawing);
+
+    canvas.addEventListener('touchstart', startDrawing, { passive: false });
+    canvas.addEventListener('touchmove', draw, { passive: false });
+    canvas.addEventListener('touchend', stopDrawing);
+
+    function clearSignature() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      hasSignature = false;
+      document.getElementById('signaturePlaceholder').classList.remove('hidden');
+    }
+
+    function handlePhotoUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(event) {
+        const img = new Image();
+        img.onload = function() {
+          const tempCanvas = document.createElement('canvas');
+          const MAX_WIDTH = 720;
+          const scale = Math.min(1, MAX_WIDTH / img.width);
+          tempCanvas.width = img.width * scale;
+          tempCanvas.height = img.height * scale;
+          const tCtx = tempCanvas.getContext('2d');
+          tCtx.drawImage(img, 0, 0, tempCanvas.width, tempCanvas.height);
+
+          currentPhotoBase64 = tempCanvas.toDataURL('image/jpeg', 0.72);
+          const preview = document.getElementById('photoPreview');
+          preview.src = currentPhotoBase64;
+          preview.classList.remove('hidden');
+          document.getElementById('photoUploadPrompt').classList.add('hidden');
+          document.getElementById('removePhotoBtn').classList.remove('hidden');
+        };
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function removePhoto() {
+      currentPhotoBase64 = '';
+      document.getElementById('photoInput').value = '';
+      const preview = document.getElementById('photoPreview');
+      preview.src = '';
+      preview.classList.add('hidden');
+      document.getElementById('photoUploadPrompt').classList.remove('hidden');
+      document.getElementById('removePhotoBtn').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 5. LOGIKA MODE MAHASISWA / PERSON
+    // =========================================================================
+    function renderStudentDrawerButtons() {
+      const grid = document.getElementById('studentDrawerGrid');
+      grid.innerHTML = '';
+      for (let i = 1; i <= 12; i++) {
+        const isSelected = Number(currentStudentDrawer) === i;
+        const isCheckedToday = inspectionLogs.some(l => Number(l.drawer) === i);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.onclick = () => selectStudentDrawer(i);
+        btn.className = `relative py-2.5 px-2 rounded-xl text-xs font-bold border transition flex flex-col items-center justify-center gap-0.5 ${
+          isSelected
+            ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20'
+            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50 hover:border-indigo-300'
+        }`;
+        btn.innerHTML = `
+          <span>Laci #${i}</span>
+          ${isCheckedToday ? `<span class="text-[9px] font-semibold ${isSelected ? 'text-indigo-200' : 'text-emerald-600'}">✓ Tercek</span>` : ''}
+        `;
+        grid.appendChild(btn);
+      }
+    }
+
+    function switchMainView(viewName) {
+      document.getElementById('view-student').classList.toggle('hidden', viewName !== 'student');
+      document.getElementById('view-admin').classList.toggle('hidden', viewName !== 'admin');
+
+      const navStudent = document.getElementById('nav-student');
+      const navAdmin = document.getElementById('nav-admin');
+      const mobStudent = document.getElementById('mobile-nav-student');
+      const mobAdmin = document.getElementById('mobile-nav-admin');
+
+      if (viewName === 'student') {
+        navStudent.className = 'nav-btn flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap bg-indigo-600 text-white shadow';
+        navAdmin.className = 'nav-btn flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap text-slate-300 hover:text-white hover:bg-slate-700';
+        if (mobStudent && mobAdmin) {
+          mobStudent.className = 'flex-1 py-2 px-3 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center justify-center gap-1.5';
+          mobAdmin.className = 'flex-1 py-2 px-3 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold flex items-center justify-center gap-1.5';
+        }
+        setTimeout(initSignaturePad, 60);
+      } else {
+        navAdmin.className = 'nav-btn flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap bg-indigo-600 text-white shadow';
+        navStudent.className = 'nav-btn flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap text-slate-300 hover:text-white hover:bg-slate-700';
+        if (mobStudent && mobAdmin) {
+          mobAdmin.className = 'flex-1 py-2 px-3 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center justify-center gap-1.5';
+          mobStudent.className = 'flex-1 py-2 px-3 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold flex items-center justify-center gap-1.5';
+        }
+        if (isAdminLoggedIn) {
+          refreshAdminViews();
+        }
+      }
+    }
+
+    function selectStudentDrawer(drawerNum) {
+      currentStudentDrawer = drawerNum;
+      document.getElementById('selectedDrawerBadge').textContent = `Laci #${drawerNum}`;
+      document.getElementById('tableDrawerTitle').textContent = `Laci #${drawerNum}`;
+      renderStudentDrawerButtons();
+      renderStudentComponentTable();
+    }
+
+    function addPersonRow(nameVal = '', nimVal = '') {
+      const container = document.getElementById('personListContainer');
+      const index = container.children.length + 1;
+      const row = document.createElement('div');
+      row.className = 'person-row flex flex-col sm:flex-row gap-2 items-stretch sm:items-center';
+      row.innerHTML = `
+        <span class="hidden sm:inline-flex w-6 h-6 rounded-full bg-slate-200 text-slate-600 text-xs font-bold items-center justify-center shrink-0">${index}</span>
+        <input type="text" name="personName" value="${nameVal}" required placeholder="Nama Lengkap Mahasiswa ${index} *" class="flex-grow px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+        <input type="text" name="personNim" value="${nimVal}" required placeholder="NIM / No. Absen *" class="sm:w-44 px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+        ${index > 1 ? `
+          <button type="button" onclick="this.parentElement.remove()" class="px-2.5 py-2 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 text-xs font-semibold flex items-center justify-center">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        ` : '<div class="hidden sm:block w-9"></div>'}
+      `;
+      container.appendChild(row);
+      lucide.createIcons();
+    }
+
+    function renderStudentComponentTable() {
+      const tbody = document.getElementById('studentComponentTableBody');
+      const items = masterComponents.filter(c => Number(c.drawer) === Number(currentStudentDrawer));
+      tbody.innerHTML = '';
+
+      if (items.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" class="py-8 text-center text-slate-400 text-sm">
+              Belum ada komponen terdaftar oleh Dosen pada Laci #${currentStudentDrawer}.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      items.forEach((item, idx) => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50/80 transition';
+        tr.dataset.compId = item.id;
+        tr.dataset.compName = item.name;
+        tr.dataset.compType = item.type;
+        tr.dataset.refQty = item.qty;
+
+        const isRefOk = item.condition === 'Oke';
+        const refBadgeClass = isRefOk
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          : 'bg-amber-50 text-amber-800 border-amber-200';
+
+        tr.innerHTML = `
+          <td class="py-3 px-3 font-semibold text-slate-500 align-top">${idx + 1}</td>
+          <td class="py-3 px-3 align-top">
+            <div class="font-bold text-slate-900 leading-snug">${item.name}</div>
+            <div class="text-[11px] text-slate-500 font-mono mt-0.5">${item.type}</div>
+            <div class="mt-1.5">
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${refBadgeClass}">
+                Acuan Awal: ${item.condition}
+              </span>
+            </div>
+          </td>
+          <td class="py-3 px-3 text-center align-top">
+            <span class="inline-flex items-center px-2 py-1 rounded-lg bg-slate-100 text-slate-800 font-extrabold text-xs border border-slate-200">
+              ${item.qty}
+            </span>
+          </td>
+          <td class="py-3 px-3 text-center align-top">
+            <input type="number" min="0" value="${item.qty}" required class="actual-qty-input w-16 text-center px-1.5 py-2 rounded-lg border border-slate-300 font-bold text-slate-900 focus:ring-2 focus:ring-indigo-500 outline-none">
+          </td>
+          <td class="py-3 px-3 align-top space-y-1.5">
+            <select onchange="toggleStudentCustomCond(this)" class="actual-cond-select w-full px-2 py-2 rounded-lg border border-slate-300 text-xs font-semibold bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+              <option value="Oke" selected>Oke / Berfungsi</option>
+              <option value="Rusak Ringan">Rusak Ringan</option>
+              <option value="Rusak Berat">Rusak Berat</option>
+              <option value="Hilang">Hilang / Kurang</option>
+              <option value="Perlu Kalibrasi">Perlu Kalibrasi</option>
+              <option value="Lainnya">Lainnya (Isi Manual...)</option>
+            </select>
+            <input type="text" placeholder="Ketik kondisi..." class="actual-cond-custom hidden w-full px-2 py-1.5 rounded-lg border border-indigo-300 text-xs bg-indigo-50/40 focus:ring-2 focus:ring-indigo-500 outline-none">
+          </td>
+          <td class="py-3 px-3 align-top">
+            <input type="text" placeholder="Opsional..." class="actual-note-input w-full px-2 py-2 rounded-lg border border-slate-200 text-xs focus:ring-2 focus:ring-indigo-500 outline-none">
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function toggleStudentCustomCond(selectEl) {
+      const customInput = selectEl.parentElement.querySelector('.actual-cond-custom');
+      if (selectEl.value === 'Lainnya') {
+        customInput.classList.remove('hidden');
+        customInput.required = true;
+        customInput.focus();
+      } else {
+        customInput.classList.add('hidden');
+        customInput.required = false;
+        customInput.value = '';
+      }
+    }
+
+    function autoFillAllOke() {
+      const rows = document.querySelectorAll('#studentComponentTableBody tr[data-comp-id]');
+      rows.forEach(row => {
+        row.querySelector('.actual-qty-input').value = row.dataset.refQty;
+        const sel = row.querySelector('.actual-cond-select');
+        sel.value = 'Oke';
+        toggleStudentCustomCond(sel);
+      });
+      showToast('Semua jumlah aktual & kondisi diset sesuai acuan Dosen.');
+    }
+
+    async function submitStudentInspection(e) {
+      e.preventDefault();
+
+      if (!hasSignature) {
+        showToast('Harap bubuhkan Tanda Tangan Digital terlebih dahulu sebelum validasi!', 'error');
+        return;
+      }
+
+      const personRows = document.querySelectorAll('.person-row');
+      const persons = [];
+      personRows.forEach(r => {
+        const name = r.querySelector('input[name="personName"]').value.trim();
+        const nim = r.querySelector('input[name="personNim"]').value.trim();
+        if (name) persons.push({ name, nim });
+      });
+
+      if (persons.length === 0) {
+        showToast('Minimal masukkan 1 nama mahasiswa (person)!', 'error');
+        return;
+      }
+
+      const itemRows = document.querySelectorAll('#studentComponentTableBody tr[data-comp-id]');
+      if (itemRows.length === 0) {
+        showToast('Laci ini belum memiliki komponen acuan untuk diperiksa.', 'error');
+        return;
+      }
+
+      const checkedItems = [];
+      let issueCount = 0;
+
+      itemRows.forEach(row => {
+        const refQty = Number(row.dataset.refQty);
+        const actualQty = Number(row.querySelector('.actual-qty-input').value);
+        const condSelect = row.querySelector('.actual-cond-select').value;
+        const condCustom = row.querySelector('.actual-cond-custom').value.trim();
+        const actualCondition = condSelect === 'Lainnya' ? (condCustom || 'Lainnya') : condSelect;
+        const note = row.querySelector('.actual-note-input').value.trim();
+
+        if (actualCondition !== 'Oke' || actualQty < refQty) {
+          issueCount++;
+        }
+
+        checkedItems.push({
+          id: row.dataset.compId,
+          name: row.dataset.compName,
+          type: row.dataset.compType,
+          refQty,
+          actualQty,
+          actualCondition,
+          note
+        });
+      });
+
+      const signatureDataUrl = canvas.toDataURL('image/png');
+      const logEntry = {
+        id: 'LOG-' + Date.now(),
+        timestamp: new Date().toLocaleString('id-ID'),
+        date: document.getElementById('inspectDate').value,
+        className: document.getElementById('inspectClass').value.trim() || '-',
+        drawer: currentStudentDrawer,
+        persons,
+        items: checkedItems,
+        summaryStatus: issueCount === 0 ? 'Lengkap & Oke' : `${issueCount} Temuan Masalah`,
+        signature: signatureDataUrl,
+        photo: currentPhotoBase64
+      };
+
+      inspectionLogs.unshift(logEntry);
+      localStorage.setItem('lab_inspection_logs', JSON.stringify(inspectionLogs));
+
+      if (googleScriptUrl) {
+        try {
+          await fetch(googleScriptUrl, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'submit_inspection', data: logEntry })
+          });
+          showToast(`Validasi Laci #${currentStudentDrawer} berhasil dikirim ke Google Spreadsheet!`);
+        } catch (err) {
+          showToast(`Tersimpan lokal, namun gagal sinkron ke Google Sheet.`, 'error');
+        }
+      } else {
+        showToast(`Berhasil! Inventaris Laci #${currentStudentDrawer} telah divalidasi oleh ${persons[0].name}.`);
+      }
+
+      clearSignature();
+      removePhoto();
+      renderStudentDrawerButtons();
+    }
+
+    // =========================================================================
+    // 6. LOGIKA PORTAL DOSEN / ADMIN
+    // =========================================================================
+    function verifyAdminPin(e) {
+      e.preventDefault();
+      const inputPin = document.getElementById('adminPinInput').value;
+      if (inputPin === ADMIN_PIN) {
+        isAdminLoggedIn = true;
+        document.getElementById('adminLoginGate').classList.add('hidden');
+        document.getElementById('adminDashboardContent').classList.remove('hidden');
+        document.getElementById('adminPinInput').value = '';
+        showToast('Selamat datang di Portal Dosen!');
+        refreshAdminViews();
+      } else {
+        showToast('PIN salah! Gunakan PIN default: 1234', 'error');
+      }
+    }
+
+    function logoutAdmin() {
+      isAdminLoggedIn = false;
+      document.getElementById('adminLoginGate').classList.remove('hidden');
+      document.getElementById('adminDashboardContent').classList.add('hidden');
+      showToast('Sesi Dosen dikunci.');
+    }
+
+    function switchAdminTab(tabName) {
+      ['monitoring', 'master', 'qrcode', 'sheets'].forEach(t => {
+        document.getElementById(`admin-panel-${t}`).classList.add('hidden');
+        const btn = document.getElementById(`tab-${t}`);
+        if (t !== 'sheets') {
+          btn.classList.remove('bg-indigo-600', 'text-white', 'shadow-sm');
+          btn.classList.add('bg-slate-100', 'text-slate-600');
+        }
+      });
+
+      document.getElementById(`admin-panel-${tabName}`).classList.remove('hidden');
+      const activeBtn = document.getElementById(`tab-${tabName}`);
+      if (tabName !== 'sheets') {
+        activeBtn.classList.add('bg-indigo-600', 'text-white', 'shadow-sm');
+        activeBtn.classList.remove('bg-slate-100', 'text-slate-600');
+      }
+
+      if (tabName === 'qrcode') generateAllQrCodes();
+      if (tabName === 'monitoring') renderMonitoringLogs();
+      if (tabName === 'master') renderAdminMasterTable();
+    }
+
+    function refreshAdminViews() {
+      renderMonitoringLogs();
+      renderAdminMasterTable();
+      generateAllQrCodes();
+    }
+
+    function renderMonitoringLogs() {
+      const checkedDrawersSet = new Set(inspectionLogs.map(l => Number(l.drawer)));
+      let totalIssues = 0;
+      inspectionLogs.forEach(l => {
+        l.items.forEach(i => {
+          if (i.actualCondition !== 'Oke' || Number(i.actualQty) < Number(i.refQty)) totalIssues++;
+        });
+      });
+
+      document.getElementById('statCheckedDrawers').textContent = `${checkedDrawersSet.size} / 12`;
+      document.getElementById('statTotalReports').textContent = inspectionLogs.length;
+      document.getElementById('statIssueCount').innerHTML = `${totalIssues} <span class="text-xs font-normal text-slate-400">Item</span>`;
+
+      const grid = document.getElementById('adminDrawerStatusGrid');
+      grid.innerHTML = '';
+      for (let i = 1; i <= 12; i++) {
+        const latest = inspectionLogs.find(l => Number(l.drawer) === i);
+        let cardClass = 'bg-slate-50 border-slate-200 text-slate-600';
+        let statusLabel = 'Belum Dicek';
+        let personLabel = '-';
+
+        if (latest) {
+          const hasIssue = latest.items.some(item => item.actualCondition !== 'Oke' || Number(item.actualQty) < Number(item.refQty));
+          if (hasIssue) {
+            cardClass = 'bg-rose-50 border-rose-200 text-rose-800';
+            statusLabel = 'Ada Temuan';
+          } else {
+            cardClass = 'bg-emerald-50 border-emerald-200 text-emerald-800';
+            statusLabel = 'Oke & Lengkap';
+          }
+          personLabel = latest.persons[0]?.name || '-';
+        }
+
+        const card = document.createElement('div');
+        card.className = `p-3 rounded-xl border ${cardClass} flex flex-col justify-between`;
+        card.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="font-extrabold text-sm">Laci #${i}</span>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/80">${statusLabel}</span>
+          </div>
+          <p class="text-[11px] truncate mt-2 opacity-80">Oleh: ${personLabel}</p>
+        `;
+        grid.appendChild(card);
+      }
+
+      const filterVal = document.getElementById('filterLogDrawer').value;
+      const filteredLogs = filterVal === 'all'
+        ? inspectionLogs
+        : inspectionLogs.filter(l => String(l.drawer) === filterVal);
+
+      const tbody = document.getElementById('monitoringLogsBody');
+      tbody.innerHTML = '';
+
+      if (filteredLogs.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" class="py-8 text-center text-slate-400 text-xs">
+              Belum ada riwayat pengecekan mahasiswa yang masuk.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      filteredLogs.forEach(log => {
+        const isOk = log.summaryStatus === 'Lengkap & Oke';
+        const personNames = log.persons.map(p => `${p.name} (${p.nim})`).join(', ');
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50';
+        tr.innerHTML = `
+          <td class="py-3 px-4 text-xs">
+            <div class="font-bold text-slate-800">${log.date}</div>
+            <div class="text-slate-400">${log.timestamp}</div>
+          </td>
+          <td class="py-3 px-4">
+            <span class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-bold text-xs">Laci #${log.drawer}</span>
+          </td>
+          <td class="py-3 px-4 text-xs font-medium text-slate-700 max-w-xs">
+            ${personNames}
+          </td>
+          <td class="py-3 px-4">
+            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ${isOk ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+              ${log.summaryStatus}
+            </span>
+          </td>
+          <td class="py-3 px-4 text-center">
+            <div class="inline-flex items-center gap-1.5 text-xs text-slate-600">
+              <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 font-semibold">TTD ✓</span>
+              ${log.photo ? '<span class="px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-700 font-semibold">Foto ✓</span>' : ''}
+            </div>
+          </td>
+          <td class="py-3 px-4 text-right">
+            <button onclick="openDetailModal('${log.id}')" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
+              Lihat Detail & TTD
+            </button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function openDetailModal(logId) {
+      const log = inspectionLogs.find(l => l.id === logId);
+      if (!log) return;
+
+      document.getElementById('modalTitle').textContent = `Laporan Validasi Inventaris — Laci #${log.drawer}`;
+      document.getElementById('modalSubtitle').textContent = `Tanggal Cek: ${log.date} | Shift/Kelas: ${log.className} | ID: ${log.id}`;
+
+      const itemsHtml = log.items.map((item, idx) => {
+        const diff = item.actualQty !== item.refQty || item.actualCondition !== 'Oke';
+        return `
+          <tr class="${diff ? 'bg-rose-50/60' : ''}">
+            <td class="py-2 px-3 border-b border-slate-100">${idx + 1}</td>
+            <td class="py-2 px-3 border-b border-slate-100">
+              <div class="font-bold text-slate-800">${item.name}</div>
+              <div class="text-[11px] text-slate-500">${item.type}</div>
+            </td>
+            <td class="py-2 px-3 border-b border-slate-100 text-center">${item.refQty}</td>
+            <td class="py-2 px-3 border-b border-slate-100 text-center font-bold ${diff ? 'text-rose-600' : 'text-emerald-600'}">${item.actualQty}</td>
+            <td class="py-2 px-3 border-b border-slate-100 font-semibold">${item.actualCondition}</td>
+            <td class="py-2 px-3 border-b border-slate-100 text-xs text-slate-500">${item.note || '-'}</td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('modalBody').innerHTML = `
+        <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+          <p class="text-xs font-bold uppercase text-slate-500 mb-1">Tim Person (Mahasiswa) Pemeriksa:</p>
+          <ul class="list-disc list-inside text-xs font-semibold text-slate-800 space-y-0.5">
+            ${log.persons.map(p => `<li>${p.name} — NIM: ${p.nim}</li>`).join('')}
+          </ul>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-100 font-bold text-slate-600">
+              <tr>
+                <th class="py-2 px-3">No</th>
+                <th class="py-2 px-3">Komponen</th>
+                <th class="py-2 px-3 text-center">Acuan</th>
+                <th class="py-2 px-3 text-center">Aktual</th>
+                <th class="py-2 px-3">Kondisi</th>
+                <th class="py-2 px-3">Catatan</th>
+              </tr>
+            </thead>
+            <tbody>${itemsHtml}</tbody>
+          </table>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="border border-slate-200 rounded-xl p-3 bg-slate-50">
+            <p class="text-xs font-bold text-slate-600 mb-2">Tanda Tangan Digital Person:</p>
+            <div class="bg-white border border-slate-200 rounded-lg p-2 flex items-center justify-center h-36">
+              ${log.signature ? `<img src="${log.signature}" alt="TTD Mahasiswa" class="max-h-full object-contain">` : `<span class="text-xs text-slate-400">Tidak ada TTD lokal</span>`}
+            </div>
+          </div>
+          <div class="border border-slate-200 rounded-xl p-3 bg-slate-50">
+            <p class="text-xs font-bold text-slate-600 mb-2">Foto Bukti Kondisi Laci:</p>
+            <div class="bg-white border border-slate-200 rounded-lg overflow-hidden flex items-center justify-center h-36">
+              ${log.photo
+                ? `<img src="${log.photo}" alt="Foto Laci" class="w-full h-full object-cover">`
+                : `<span class="text-xs text-slate-400">Tidak ada foto dilampirkan</span>`
+              }
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('detailModal').classList.remove('hidden');
+    }
+
+    function closeDetailModal() {
+      document.getElementById('detailModal').classList.add('hidden');
+    }
+
+    function populateAdminDrawerSelect() {
+      const sel = document.getElementById('adminMasterDrawerSelect');
+      sel.innerHTML = '';
+      for (let i = 1; i <= 12; i++) {
+        const opt = document.createElement('option');
+        opt.value = i;
+        opt.textContent = `Laci Meja Praktik #${i}`;
+        sel.appendChild(opt);
+      }
+    }
+
+    function renderAdminMasterTable() {
+      const selectedDrawer = Number(document.getElementById('adminMasterDrawerSelect').value);
+      const tbody = document.getElementById('adminMasterTableBody');
+      const items = masterComponents.filter(c => Number(c.drawer) === selectedDrawer);
+
+      tbody.innerHTML = '';
+      if (items.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" class="py-6 text-center text-slate-400 text-xs">
+              Laci #${selectedDrawer} masih kosong. Silakan tambah komponen acuan di atas.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      items.forEach((item, idx) => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50';
+        tr.innerHTML = `
+          <td class="py-3 px-4 font-semibold text-slate-500">${idx + 1}</td>
+          <td class="py-3 px-4 font-bold text-slate-900">${item.name}</td>
+          <td class="py-3 px-4 font-mono text-xs text-slate-600">${item.type}</td>
+          <td class="py-3 px-4 text-center font-extrabold text-indigo-700">${item.qty}</td>
+          <td class="py-3 px-4">
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${item.condition === 'Oke' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">
+              ${item.condition}
+            </span>
+          </td>
+          <td class="py-3 px-4 text-right">
+            <button onclick="deleteMasterComponent('${item.id}')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold">
+              Hapus
+            </button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function addMasterComponent(e) {
+      e.preventDefault();
+      const drawer = Number(document.getElementById('adminMasterDrawerSelect').value);
+      const name = document.getElementById('newCompName').value.trim();
+      const type = document.getElementById('newCompType').value.trim();
+      const qty = Number(document.getElementById('newCompQty').value);
+      const condSelect = document.getElementById('newCompCond').value;
+      const customCond = document.getElementById('newCompCustomCond').value.trim();
+
+      if (condSelect === 'Lainnya' && !customCond) {
+        showToast('Harap isi keterangan kondisi awal manual!', 'error');
+        document.getElementById('newCompCustomCond').focus();
+        return;
+      }
+
+      const condition = condSelect === 'Lainnya' ? customCond : condSelect;
+
+      masterComponents.push({
+        id: 'c-' + Date.now(),
+        drawer,
+        name,
+        type,
+        qty,
+        condition
+      });
+
+      saveMasterToStorage();
+      document.getElementById('newCompName').value = '';
+      document.getElementById('newCompType').value = '';
+      document.getElementById('newCompQty').value = '1';
+      document.getElementById('newCompCond').value = 'Oke';
+      document.getElementById('newCompCustomCond').value = '';
+      toggleCustomMasterCond();
+      renderAdminMasterTable();
+      renderStudentComponentTable();
+      showToast(`Komponen "${name}" (${condition}) ditambahkan ke Laci #${drawer}.`);
+    }
+
+    function toggleCustomMasterCond() {
+      const val = document.getElementById('newCompCond').value;
+      const row = document.getElementById('customMasterCondRow');
+      const input = document.getElementById('newCompCustomCond');
+      if (val === 'Lainnya') {
+        row.classList.remove('hidden');
+        input.required = true;
+        input.focus();
+      } else {
+        row.classList.add('hidden');
+        input.required = false;
+      }
+    }
+
+    function deleteMasterComponent(compId) {
+      masterComponents = masterComponents.filter(c => c.id !== compId);
+      saveMasterToStorage();
+      renderAdminMasterTable();
+      renderStudentComponentTable();
+      showToast('Komponen dihapus dari daftar acuan laci.');
+    }
+
+    function generateAllQrCodes() {
+      const container = document.getElementById('printQrArea');
+      container.innerHTML = '';
+      const baseUrl = window.location.href.split('?')[0];
+
+      for (let i = 1; i <= 12; i++) {
+        const targetUrl = `${baseUrl}?laci=${i}`;
+        const card = document.createElement('div');
+        card.className = 'border-2 border-slate-800 rounded-2xl p-4 bg-white flex flex-col items-center text-center shadow-sm';
+        card.innerHTML = `
+          <div class="w-full bg-slate-900 text-white py-1.5 px-3 rounded-xl font-extrabold text-sm tracking-wide mb-3">
+            MEJA PRAKTIK — LACI #${i}
+          </div>
+          <div id="qr-box-${i}" class="p-2 bg-white rounded-xl border border-slate-200"></div>
+          <p class="text-[11px] font-bold text-slate-700 mt-3">SCAN UNTUK CEK INVENTARIS</p>
+          <p class="text-[9px] text-slate-400 font-mono truncate max-w-full mt-0.5">?laci=${i}</p>
+          <button type="button" onclick="simulateScanQr(${i})" class="no-print mt-3 w-full py-1.5 px-3 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition">
+            Simulasi Scan Laci #${i}
+          </button>
+        `;
+        container.appendChild(card);
+
+        new QRCode(document.getElementById(`qr-box-${i}`), {
+          text: targetUrl,
+          width: 130,
+          height: 130,
+          colorDark: "#0f172a",
+          colorLight: "#ffffff",
+          correctLevel: QRCode.CorrectLevel.M
+        });
+      }
+    }
+
+    function simulateScanQr(drawerNum) {
+      switchMainView('student');
+      selectStudentDrawer(drawerNum);
+      showToast(`Simulasi Scan Barcode: Membuka Inventaris Laci #${drawerNum}`);
+    }
+
+    function saveGoogleScriptUrl() {
+      const url = document.getElementById('googleScriptUrlInput').value.trim();
+      googleScriptUrl = url;
+      localStorage.setItem('lab_gsheet_url', url);
+      updateSyncBadge();
+      if (url) {
+        showToast('URL Google Apps Script disimpan! Data akan disinkronkan ke Spreadsheet.');
+      } else {
+        showToast('URL dikosongkan. Kembali ke mode penyimpanan lokal.');
+      }
+    }
+
+    async function syncFromGoogleSheet() {
+      if (!googleScriptUrl) {
+        showToast('Masukkan URL Google Apps Script terlebih dahulu.', 'error');
+        return;
+      }
+      try {
+        showToast('Menarik data dari Google Spreadsheet...', 'info');
+        const res = await fetch(googleScriptUrl);
+        const data = await res.json();
+        let syncedAny = false;
+
+        if (data.status === 'success' && Array.isArray(data.master) && data.master.length > 0) {
+          masterComponents = data.master.map(r => ({
+            id: String(r[0]),
+            drawer: Number(r[1]),
+            name: String(r[2]),
+            type: String(r[3]),
+            qty: Number(r[4]),
+            condition: String(r[5])
+          }));
+          localStorage.setItem('lab_master_components', JSON.stringify(masterComponents));
+          renderAdminMasterTable();
+          renderStudentComponentTable();
+          syncedAny = true;
+        }
+
+        if (data.status === 'success' && Array.isArray(data.logs) && data.logs.length > 0) {
+          inspectionLogs = data.logs.map(r => {
+            let parsedItems = [];
+            try {
+              parsedItems = typeof r[6] === 'string' ? JSON.parse(r[6]) : (r[6] || []);
+            } catch (e) {
+              parsedItems = [];
+            }
+            const rawPersons = String(r[5] || '-').split(',').map(p => p.trim()).filter(Boolean).map(p => {
+              const match = p.match(/^(.*?)\s*\((.*?)\)$/);
+              return match ? { name: match[1].trim(), nim: match[2].trim() } : { name: p, nim: '-' };
+            });
+            return {
+              id: String(r[0]),
+              timestamp: String(r[1]),
+              date: String(r[2]),
+              drawer: Number(r[3]),
+              className: String(r[4] || '-'),
+              persons: rawPersons.length > 0 ? rawPersons : [{ name: '-', nim: '-' }],
+              items: parsedItems,
+              summaryStatus: String(r[7] || 'Lengkap & Oke'),
+              signature: '',
+              photo: ''
+            };
+          });
+          localStorage.setItem('lab_inspection_logs', JSON.stringify(inspectionLogs));
+          renderMonitoringLogs();
+          renderStudentDrawerButtons();
+          syncedAny = true;
+        }
+
+        if (syncedAny) {
+          showToast('Berhasil sinkronisasi Master & Log dari Google Spreadsheet!');
+        } else {
+          showToast('Spreadsheet terhubung, namun data masih kosong.');
+        }
+      } catch (err) {
+        showToast('Gagal mengambil data. Pastikan akses Web App di-set ke "Anyone".', 'error');
+      }
+    }
+
+    function copyAppsScriptCode() {
+      const codeText = document.getElementById('appsScriptCodeBlock').innerText;
+      const textarea = document.createElement('textarea');
+      textarea.value = codeText;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      showToast('Kode Google Apps Script (Code.gs) berhasil disalin!');
+    }
+
+    function updateSyncBadge() {
+      const dot = document.getElementById('syncDot');
+      const text = document.getElementById('syncText');
+      const dotMob = document.getElementById('syncDotMobile');
+      const textMob = document.getElementById('syncTextMobile');
+      const infoText = document.getElementById('storageInfoText');
+
+      if (googleScriptUrl) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+        text.textContent = 'Terhubung Google Sheets';
+        if (dotMob && textMob) {
+          dotMob.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+          textMob.textContent = 'Google Sheets';
+        }
+        if (infoText) {
+          infoText.textContent = 'Data akan dikirim ke Google Spreadsheet terhubung & dicadangkan di browser perangkat ini.';
+        }
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        text.textContent = 'Lokal Browser (localStorage)';
+        if (dotMob && textMob) {
+          dotMob.className = 'w-2 h-2 rounded-full bg-amber-400';
+          textMob.textContent = 'Lokal Browser';
+        }
+        if (infoText) {
+          infoText.textContent = 'Saat ini tersimpan di browser perangkat (localStorage). Hubungkan URL Apps Script di Portal Dosen untuk ke Google Sheets.';
+        }
+      }
+    }
+
+    function exportMasterToCSV() {
+      let csv = 'ID,Nomor_Laci,Nama_Komponen,Tipe_Spesifikasi,Jumlah_Acuan,Kondisi_Awal\n';
+      masterComponents.forEach(c => {
+        csv += `"${c.id}",${c.drawer},"${c.name}","${c.type}",${c.qty},"${c.condition}"\n`;
+      });
+      downloadCSV(csv, 'Master_Inventaris_Meja_Praktik.csv');
+    }
+
+    function exportLogsToCSV() {
+      if (inspectionLogs.length === 0) {
+        showToast('Belum ada data log pengecekan untuk diunduh.', 'error');
+        return;
+      }
+      let csv = 'ID_Log,Tanggal,Waktu_Submit,Laci,Kelas,Tim_Person,Komponen,Jml_Acuan,Jml_Aktual,Kondisi_Aktual,Catatan\n';
+      inspectionLogs.forEach(l => {
+        const personsStr = l.persons.map(p => `${p.name} (${p.nim})`).join('; ');
+        l.items.forEach(item => {
+          csv += `"${l.id}","${l.date}","${l.timestamp}",${l.drawer},"${l.className}","${personsStr}","${item.name}",${item.refQty},${item.actualQty},"${item.actualCondition}","${item.note || ''}"\n`;
+        });
+      });
+      downloadCSV(csv, 'Rekap_Hasil_Pengecekan_Mahasiswa.csv');
+    }
+
+    function downloadCSV(csvContent, filename) {
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      showToast(`File ${filename} berhasil diunduh!`);
+    }
+
+    // =========================================================================
+    // 7. INITIALIZATION ON PAGE LOAD (BACA PARAMETER URL QR CODE)
+    // =========================================================================
+    window.onload = function() {
+      lucide.createIcons();
+
+      const today = new Date().toISOString().split('T')[0];
+      document.getElementById('inspectDate').value = today;
+
+      document.getElementById('googleScriptUrlInput').value = googleScriptUrl;
+      updateSyncBadge();
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const laciParam = Number(urlParams.get('laci'));
+      if (laciParam >= 1 && laciParam <= 12) {
+        currentStudentDrawer = laciParam;
+        showToast(`QR Code Terdeteksi: Membuka Laci Meja Praktik #${laciParam}`);
+      }
+
+      addPersonRow();
+      populateAdminDrawerSelect();
+      selectStudentDrawer(currentStudentDrawer);
+      setTimeout(initSignaturePad, 60);
+      window.addEventListener('resize', initSignaturePad);
+    };
+  </script>
+</body>
+</html>
