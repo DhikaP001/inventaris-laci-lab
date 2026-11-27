@@ -699,7 +699,7 @@ function getOrCreateSheet(ss, name, headers) {
     const ADMIN_PIN = "1234";
     let isAdminLoggedIn = false;
     let currentStudentDrawer = 1;
-   const DEFAULT_GSHEET_URL = 'https://script.google.com/macros/s/URL_WEB_APP_ANDA/exec';
+   const DEFAULT_GSHEET_URL = 'https://script.google.com/macros/s/AKfycbyVqvE1fteAydQjKCZiN4sMxbHBlCyHkrnLKHMYGnpleSfdzloq1KEA5rKwyCxqG7Pu1g/exec';
 let googleScriptUrl = localStorage.getItem('lab_gsheet_url') || DEFAULT_GSHEET_URL;
 if (!localStorage.getItem('lab_gsheet_url') && DEFAULT_GSHEET_URL) {
   localStorage.setItem('lab_gsheet_url', DEFAULT_GSHEET_URL);
